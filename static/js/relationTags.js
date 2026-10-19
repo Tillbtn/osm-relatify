@@ -107,6 +107,7 @@ const renderTags = () => {
 const getRouteType = (tags) => {
     if (!["route", "disused:route", "was:route"].includes(tags.type)) return null
     const specifier = tags[tags.type]
+    if (specifier === "bicycle") return "bicycle"
     if (tags["public_transport:version"] !== "2") return null
     if (specifier === "trolleybus") return "bus"
     return ["bus", "tram"].includes(specifier) ? specifier : null
