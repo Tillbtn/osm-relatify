@@ -1,6 +1,7 @@
 {% extends '_base.jinja2' %}
 {% import '_navbar.jinja2' as navbar with context %}
 {% import '_menu.jinja2' as menu with context %}
+{% import '_tags_modal.jinja2' as tags_modal with context %}
 {% block body %}
 
 <div class="container-full-screen">
@@ -11,6 +12,8 @@
     {{ menu.render() }}
   </div>
 </div>
+
+{{ tags_modal.render() }}
 
 <script src="/static/leaflet/leaflet.js"></script>
 <script src="/static/leaflet/leaflet.geometryutil.min.js"></script>

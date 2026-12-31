@@ -43,6 +43,7 @@ from models.fetch_relation import (
 )
 from models.final_route import FinalRoute, WarningSeverity
 from models.osm_change import parse_osm_change
+from models.tag_change import TagChange
 from openstreetmap import OpenStreetMap
 from overpass import Overpass
 from relation_builder import build_osm_change, get_relation_members, sort_and_upgrade_members
@@ -147,7 +148,7 @@ class PostQueryModel(BaseModel):
     downloadHistory: dict | None = None
     downloadTargets: tuple[dict, ...] | None = None
     reload: bool = False
-    # an osmChange file (e.g., downloaded from relatify before), its relation members replace the OSM ones
+    # an osmChange file (e.g., downloaded from relatify before), its relation members and tags replace the OSM ones
     osmChange: str | None = None
 
 
@@ -189,6 +190,9 @@ async def post_query(model: PostQueryModel, _=Depends(require_user_details)):
         if route_type is None:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, 'Relation must be a PTv2 bus/tram/trolleybus route')
 
+        if osm_change is not None and get_route_type(osm_change.tags) != route_type:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, 'The .osc file changes the route type of the relation')
+
         (
             bounds,
             download_hist,
@@ -216,11 +220,11 @@ async def post_query(model: PostQueryModel, _=Depends(require_user_details)):
 
     return FetchRelation(
         fetchMerge=len(download_hist.history) > 1 or model.reload,
-        nameOrRef=relation_tags.get('name', relation_tags.get('ref', '')).strip(),
         bounds=bounds,
         downloadHistory=download_hist,
         downloadTriggers=download_triggers,
-        tags=relation['tags'],
+        osmTags=relation_tags,
+        tags=relation_tags if osm_change is None else osm_change.tags,
         startWay=start_way,
         stopWay=stop_way,
         ways=ways,
@@ -322,6 +326,7 @@ class PostDownloadOsmChangeModel(BaseModel):
     relationId: int
     route: dict
     tags: dict[str, str]
+    tagChanges: dict[str, TagChange] = {}
 
     def make_comment(self) -> str:
         tags_name = self.tags.get('name', '')
@@ -355,6 +360,7 @@ async def post_download_osm_change(model: PostDownloadOsmChangeModel, _=Depends(
         osm_change = await build_osm_change(
             model.relationId,
             route,
+            model.tagChanges,
             include_changeset_id=False,
             overpass=_OVERPASS,
             osm=_OSM,
@@ -377,6 +383,7 @@ async def post_upload_osm(model: PostDownloadOsmChangeModel, access_token: str =
         osm_change = await build_osm_change(
             model.relationId,
             route,
+            model.tagChanges,
             include_changeset_id=True,
             overpass=_OVERPASS,
             osm=_OSM,

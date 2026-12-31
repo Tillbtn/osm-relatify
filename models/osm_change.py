@@ -23,6 +23,7 @@ class OsmChangeRelation:
     """The state of a relation stored in an osmChange file, e.g., one previously downloaded from relatify."""
 
     members: tuple[OsmChangeMember, ...]
+    tags: dict[str, str]
     # node lists of the ways created or modified by the file (split ways have negative ids when created)
     ways: tuple[tuple[int, tuple[int, ...]], ...]
 
@@ -67,7 +68,9 @@ def parse_osm_change(text: str, relation_id: int) -> OsmChangeRelation:
     if not any(m.type == 'way' for m in members):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, 'Relation is empty, which is not supported')
 
-    return OsmChangeRelation(members=members, ways=tuple(ways.items()))
+    tags = {t['@k']: t['@v'] for t in relation.get('tag') or ()}
+
+    return OsmChangeRelation(members=members, tags=tags, ways=tuple(ways.items()))
 
 
 def match_way_segments(

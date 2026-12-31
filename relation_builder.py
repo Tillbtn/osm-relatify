@@ -1,6 +1,6 @@
 import asyncio
 from collections import defaultdict
-from collections.abc import Collection, Iterable, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import replace
 from itertools import chain, cycle, islice, zip_longest
 from typing import NamedTuple
@@ -10,14 +10,16 @@ from fastapi import HTTPException
 from sklearn.neighbors import BallTree
 from starlette import status
 
-from config import CHANGESET_ID_PLACEHOLDER, CREATED_BY
+from config import CHANGESET_ID_PLACEHOLDER, CREATED_BY, TAG_MAX_LENGTH
 from cython_lib.geoutils import haversine_distance, radians_tuple
 from models.element_id import ElementId, element_id, split_element_id
 from models.fetch_relation import FetchRelationBusStopCollection, FetchRelationElement
 from models.final_route import FinalRoute
 from models.relation_member import RelationMember
+from models.tag_change import TagChange
 from openstreetmap import OpenStreetMap
 from overpass import Overpass, QueryParentsResult
+from utils import ensure_list
 
 
 class SortedBusEntry(NamedTuple):
@@ -410,8 +412,35 @@ def _update_relations_after_split(
     return result.values()
 
 
+def apply_tag_changes(tags: Mapping[str, str], changes: Mapping[str, TagChange]) -> dict[str, str]:
+    """Apply the user edits to the current tags, other tags (possibly edited by someone else) are left as they are."""
+    result = dict(tags)
+
+    for key, change in changes.items():
+        if not key or change.new == '' or max(len(key), len(change.new or '')) > TAG_MAX_LENGTH:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, f'Invalid tag: {key}={change.new}')
+
+        if result.get(key) not in {change.old, change.new}:
+            raise HTTPException(
+                status.HTTP_409_CONFLICT,
+                f'Conflict: Tag {key} was modified. Go back and click the relation reload button.',
+            )
+
+        if change.new is None:
+            result.pop(key, None)
+        else:
+            result[key] = change.new
+
+    return result
+
+
 async def build_osm_change(
-    relation_id: int, route: FinalRoute, include_changeset_id: bool, overpass: Overpass, osm: OpenStreetMap
+    relation_id: int,
+    route: FinalRoute,
+    tag_changes: Mapping[str, TagChange],
+    include_changeset_id: bool,
+    overpass: Overpass,
+    osm: OpenStreetMap,
 ) -> str:
     split_ways_mutable: set[int] = set()
     native_id_element_ids_map: dict[int, dict[int, ElementId]] = defaultdict(dict)
@@ -519,7 +548,8 @@ async def build_osm_change(
 
             result['osmChange']['modify']['relation'].append(parent_relation)
 
-    relation_data = await relation_task
+    # copy, because the fetched data is cached and must not contain the edits
+    relation_data = dict(await relation_task)
 
     # strip unnecessary data
     relation_data.pop('@timestamp', None)
@@ -533,6 +563,12 @@ async def build_osm_change(
         {'@type': member.type, '@ref': element_id_unique_map.get(member.id, member.id), '@role': member.role}
         for member in route.members
     ]
+
+    if tag_changes:
+        osm_tags = {tag['@k']: tag['@v'] for tag in ensure_list(relation_data.get('tag') or [])}
+        relation_data['tag'] = [
+            {'@k': key, '@v': value} for key, value in apply_tag_changes(osm_tags, tag_changes).items()
+        ]
 
     result['osmChange']['modify']['relation'].append(relation_data)
 

@@ -89,6 +89,33 @@
   color: #333;
 }
 
+.table-tags .value {
+  overflow-wrap: anywhere;
+}
+
+.table-tags del {
+  color: #b22;
+}
+
+.table-tags ins {
+  color: #172;
+  text-decoration: none;
+}
+
+#tags-modal .tag-row {
+  display: flex;
+  gap: .4em;
+  margin-bottom: .4em;
+}
+
+#tags-modal .tag-row input {
+  font-family: monospace;
+}
+
+#tags-modal .tag-row .tag-key {
+  flex: 0 1 38%;
+}
+
 .warning {
   background: #f2f2f2;
   padding: 6px 6px 6px 10px;

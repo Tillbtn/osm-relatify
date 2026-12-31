@@ -2,6 +2,7 @@ import { busStopData, processBusStopData } from "./busStopsLayer.js"
 import { downloadHistoryData, processRelationDownloadTriggers } from "./downloadTriggers.js"
 import { map } from "./map.js"
 import { showMessage } from "./messageBox.js"
+import { processRelationTags, relationTags, tagChanges } from "./relationTags.js"
 import { createElementFromHTML, deflateCompress, getBusCollectionName } from "./utils.js"
 import { processRelationEndpointData } from "./waysEndpoint.js"
 import { processRelationWaysData, removeMembersList, waysData } from "./waysLayer.js"
@@ -17,7 +18,6 @@ const relationIdElements = document.querySelectorAll(".view .relation-id")
 const relationUrlElements = document.querySelectorAll(".view .relation-url")
 const editBackBtn = document.querySelector("#view-edit .btn-back")
 const editReloadBtn = document.querySelector("#view-edit .btn-reload")
-const editTags = document.getElementById("edit-tags")
 const editWarnings = document.getElementById("edit-warnings")
 const editSubmitBtn = document.querySelector("#view-edit .btn-next")
 const sumitBackBtn = document.querySelector("#view-submit .btn-back")
@@ -26,7 +26,6 @@ const submitUploadBtn = document.querySelector("#view-submit .btn-upload")
 const submitDownloadBtn = document.querySelector("#view-submit .btn-download")
 
 export let relationId = null
-export let relationTags = null
 let activeView = "load"
 
 const switchView = (name) => {
@@ -158,24 +157,6 @@ export const processFetchRelationData = (data) => {
     processBusStopData(data)
 }
 
-export const processRelationTags = (data) => {
-    relationTags = data.tags
-
-    const dummyDiv = document.createElement("div")
-
-    if (data.nameOrRef) dummyDiv.appendChild(createElementFromHTML(`<tr><td colspan="2">${data.nameOrRef}</td></tr>`))
-
-    const interestingTags = ["fixme", "note", "from", "via", "to", "network", "operator", "roundtrip"]
-
-    for (const tag of interestingTags)
-        if (data.tags[tag])
-            dummyDiv.appendChild(
-                createElementFromHTML(`<tr><td class="key">${tag}</td><td class="value">${data.tags[tag]}</td></tr>`),
-            )
-
-    editTags.innerHTML = dummyDiv.innerHTML
-}
-
 export const processRouteWarnings = (data) => {
     if (activeView === "submit") switchView("edit")
 
@@ -184,7 +165,11 @@ export const processRouteWarnings = (data) => {
     editWarnings.innerHTML = ""
     let highestSeverityLevel = 0
 
-    for (const warning of data.warnings) {
+    // edited tags are worth uploading, even if the members are unchanged
+    const hasTagChanges = Object.keys(tagChanges).length > 0
+    const warnings = data.warnings.filter((warning) => !(hasTagChanges && warning.severity === 10))
+
+    for (const warning of warnings) {
         const severityLevel = warning.severity
         const severityText = {
             0: "LOW",
@@ -249,7 +234,7 @@ export const processRouteWarnings = (data) => {
         }
     }
 
-    editSubmitBtn.classList.toggle("mt-2", data.warnings.length > 0)
+    editSubmitBtn.classList.toggle("mt-2", warnings.length > 0)
 
     if (highestSeverityLevel === 0) editSubmitBtn.classList.remove("d-none")
 }
@@ -257,6 +242,7 @@ export const processRouteWarnings = (data) => {
 const unload = () => {
     switchView("load")
 
+    processRelationTags(null)
     processRelationEndpointData(null)
     processRelationWaysData(null)
     processRelationDownloadTriggers(null)
@@ -396,6 +382,7 @@ submitUploadBtn.onclick = async () => {
             relationId: relationId,
             route: routeData,
             tags: relationTags,
+            tagChanges: tagChanges,
         }),
     })
         .then(async (resp) => {
@@ -443,6 +430,7 @@ submitDownloadBtn.onclick = async () => {
             relationId: relationId,
             route: routeData,
             tags: relationTags,
+            tagChanges: tagChanges,
         }),
     })
         .then(async (resp) => {

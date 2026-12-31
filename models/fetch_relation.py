@@ -140,10 +140,12 @@ class FetchRelationBusStopCollection:
 @dataclass(frozen=True, kw_only=True, slots=True)
 class FetchRelation:
     fetchMerge: bool
-    nameOrRef: str
     bounds: BoundingBox
     downloadHistory: DownloadHistory
     downloadTriggers: dict[ElementId, tuple[Cell, ...]]
+    # the current tags on OSM
+    osmTags: dict[str, str]
+    # differs from osmTags only when an osmChange file is loaded
     tags: dict[str, str]
     startWay: FetchRelationElement
     stopWay: FetchRelationElement
